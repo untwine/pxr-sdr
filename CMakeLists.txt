@@ -1,155 +1,102 @@
-set(PXR_PREFIX pxr/usd)
-set(PXR_PACKAGE sdr)
+cmake_minimum_required(VERSION 3.23...4.2)
 
-pxr_library(sdr
-    LIBRARIES
-        arch
-        plug
-        trace
-        tf
-        vt
-        work
-        ar
-        sdf
+# Default build type value.
+set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Choose the build type")
 
-    PUBLIC_HEADERS
-        api.h
-        shaderNodeDiscoveryResult.h
-
-    PUBLIC_CLASSES
-        debugCodes
-        declare
-        discoveryPlugin
-        filesystemDiscovery
-        filesystemDiscoveryHelpers
-        parserPlugin
-        registry
-        sdfTypeIndicator
-        shaderMetadataHelpers
-        shaderNode
-        shaderNodeMetadata
-        shaderNodeQuery
-        shaderNodeQueryUtils
-        shaderProperty
-        shaderPropertyMetadata
-
-    PYMODULE_CPPFILES
-        module.cpp
-        wrapDeclare.cpp
-        wrapDiscoveryPlugin.cpp
-        wrapFilesystemDiscovery.cpp
-        wrapFilesystemDiscoveryHelpers.cpp
-        wrapRegistry.cpp
-        wrapSdfTypeIndicator.cpp
-        wrapShaderMetadataHelpers.cpp
-        wrapShaderNode.cpp
-        wrapShaderNodeDiscoveryResult.cpp
-        wrapShaderNodeMetadata.cpp
-        wrapShaderNodeQuery.cpp
-        wrapShaderNodeQueryUtils.cpp
-        wrapShaderProperty.cpp
-        wrapShaderPropertyMetadata.cpp
-
-    PYMODULE_FILES
-        __init__.py
-        shaderParserTestUtils.py
-
-    RESOURCE_FILES
-        plugInfo.json
-
-    DOXYGEN_FILES
-        docs/front.md
-        docs/registry.md
-        docs/shaderNode.md
-        docs/shaderProperty.md
+project(pxr-sdr
+    VERSION 0.26.11
+    HOMEPAGE_URL "https://github.com/untwine/pxr-sdr"
+    LANGUAGES C CXX
 )
 
-pxr_test_scripts(
-    testenv/testSdrFilesystemDiscovery.py
-    testenv/testSdrRegistry.py
-    testenv/testSdrShaderNodeQuery.py
-    testenv/testSdrShownIfConversion.py
-    testenv/testSdrVersion.py
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Default options.
+option(BUILD_SHARED_LIBS "Build Shared Library" ON)
+option(BUILD_PYTHON_BINDINGS "Build Python Bindings" ON)
+option(BUILD_TESTS "Build tests" OFF)
+option(ENABLE_PRECOMPILED_HEADERS "Enable precompiled headers." OFF)
+
+if (NOT BUILD_SHARED_LIBS)
+    add_compile_definitions(PXR_STATIC)
+endif()
+
+include(GNUInstallDirs)
+
+if (APPLE)
+    # Match upstream's floating-point results: Apple's clang otherwise fuses multiply-adds.
+    add_compile_options(-ffp-contract=off)
+endif()
+
+if (WIN32)
+    # Prevent WinDef.h from defining min/max macros.
+    add_definitions(-DNOMINMAX)
+
+    # Exclude unnecessary Windows APIs for faster builds and fewer macro conflicts.
+    add_definitions(-DWIN32_LEAN_AND_MEAN)
+
+    # Disable /Zc:inline in VS 2019+ to retain "arch_ctor_<name>" symbols in release.
+    # https://developercommunity.visualstudio.com/t/914943
+    if (MSVC_VERSION GREATER_EQUAL 1920)
+        set(CMAKE_CXX_FLAGS "/Zc:inline- ${CMAKE_CXX_FLAGS}")
+    else()
+        set(CMAKE_CXX_FLAGS "/Zc:inline ${CMAKE_CXX_FLAGS}")
+    endif()
+
+    # Disable harmless Visual Studio warning C4003 (non-standard preprocessor).
+    # https://developercommunity.visualstudio.com/t/364698
+    set(CMAKE_CXX_FLAGS "/wd4003 ${CMAKE_CXX_FLAGS}")
+endif()
+
+find_package(pxr-arch 0.26.11 EXACT REQUIRED)
+find_package(pxr-plug 0.26.11 EXACT REQUIRED)
+find_package(pxr-trace 0.26.11 EXACT REQUIRED)
+find_package(pxr-tf 0.26.11 EXACT REQUIRED)
+find_package(pxr-vt 0.26.11 EXACT REQUIRED)
+find_package(pxr-work 0.26.11 EXACT REQUIRED)
+find_package(pxr-ar 0.26.11 EXACT REQUIRED)
+find_package(pxr-sdf 0.26.11 EXACT REQUIRED)
+
+if(BUILD_PYTHON_BINDINGS)
+    add_compile_definitions(PXR_PYTHON_SUPPORT_ENABLED=1)
+    find_package(pxr-boost 0.26.11 EXACT REQUIRED)
+
+    if (NOT CMAKE_INSTALL_PYTHON_LIBDIR)
+        set(py_version "${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}")
+        set(CMAKE_INSTALL_PYTHON_LIBDIR
+            "${CMAKE_INSTALL_LIBDIR}/python${py_version}/site-packages"
+            CACHE INTERNAL "Installation Python library path.")
+    endif ()
+endif()
+
+add_subdirectory(src)
+
+# Build and setup tests if required.
+if (BUILD_TESTS)
+    # Python is needed to run the tests.
+    find_package(Python COMPONENTS Interpreter Development REQUIRED)
+
+    enable_testing()
+    add_subdirectory(test)
+endif()
+
+include(CMakePackageConfigHelpers)
+
+configure_package_config_file(
+    "cmake/pxr-sdr-config.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/pxr-sdr-config.cmake"
+    INSTALL_DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/cmake/pxr-sdr
 )
 
-pxr_register_test(testSdrFilesystemDiscovery
-    PYTHON
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrFilesystemDiscovery"
-    TESTENV testenv/testSdrFilesystemDiscovery.testenv
-    EXPECTED_RETURN_CODE 0
+write_basic_package_version_file(
+    "pxr-sdr-config-version.cmake"
+    COMPATIBILITY AnyNewerVersion
 )
 
-pxr_register_test(testSdrShaderNodeQuery
-    PYTHON
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrShaderNodeQuery"
-    TESTENV testenv/testSdrShaderNodeQuery.testenv
-    ENV
-        PXR_SDR_SKIP_DISCOVERY_PLUGIN_DISCOVERY=1
-        PXR_SDR_SKIP_PARSER_PLUGIN_DISCOVERY=1
-    EXPECTED_RETURN_CODE 0
-)
-
-
-pxr_build_test_plugin(TestSdrRegistry
-    INSTALL_PREFIX SdrPlugins
-    LIBRARIES
-        tf
-        sdr
-    CPPFILES
-        testenv/TestSdrRegistry_argsParserPlugin.cpp
-        testenv/TestSdrRegistry_discoveryPlugin.cpp
-        testenv/TestSdrRegistry_oslParserPlugin.cpp
-)
-
-pxr_build_test(testSdrShaderMetadata
-    LIBRARIES
-        gf
-        sdf
-        sdr
-        tf
-        vt
-    CPPFILES
-        testenv/testSdrShaderMetadata.cpp
-)
-
-pxr_build_test(testSdrParseValue
-    LIBRARIES
-        gf
-        sdf
-        sdr
-        tf
-        vt
-    CPPFILES
-        testenv/testSdrParseValue.cpp
-)
-
-pxr_register_test(testSdrShaderMetadata
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrShaderMetadata"
-    EXPECTED_RETURN_CODE 0
-)
-
-pxr_register_test(testSdrParseValue
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrParseValue"
-    EXPECTED_RETURN_CODE 0
-)
-
-pxr_register_test(testSdrRegistry
-    PYTHON
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrRegistry"
-    ENV
-        PXR_SDR_SKIP_DISCOVERY_PLUGIN_DISCOVERY=1
-        PXR_SDR_SKIP_PARSER_PLUGIN_DISCOVERY=1
-)
-
-pxr_register_test(testSdrShownIfConversion
-    PYTHON
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrShownIfConversion"
-    TESTENV testenv/testSdrShownIfConversion.testenv
-    EXPECTED_RETURN_CODE 0
-)
-
-pxr_register_test(testSdrVersion
-    PYTHON
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testSdrVersion"
-    EXPECTED_RETURN_CODE 0
+install(
+    FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/pxr-sdr-config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/pxr-sdr-config-version.cmake"
+    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/cmake/pxr-sdr
 )

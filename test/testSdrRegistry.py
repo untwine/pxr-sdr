@@ -12,10 +12,6 @@ from pxr import Tf
 import os
 import unittest
 
-# The test discovery plugin is installed relative to this script
-testRoot = os.path.join(os.path.dirname(__file__), 'SdrPlugins')
-testPluginsDsoSearch = testRoot + '/lib/*/Resources/'
-
 class TestShaderNode(unittest.TestCase):
     # The following source types are what we expect to discover from
     # _SdrTestDiscoveryPlugin and _SdrTestDiscoveryPlugin2.  Note that there
@@ -33,7 +29,7 @@ class TestShaderNode(unittest.TestCase):
 
         # Register test plugins and verify they have been found
         cls.pr = Plug.Registry()
-        plugins = cls.pr.RegisterPlugins(testPluginsDsoSearch)
+        plugins = cls.pr.RegisterPlugins(os.environ.get("SDR_REGISTRY_TEST_PLUGIN"))
 
         # Verify the test plugins have been found.  When building monolithic
         # we should find at least these derived types.
